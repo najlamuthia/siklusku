@@ -53,29 +53,49 @@
     </style>
 
 
-    @php
-        $today = \Carbon\Carbon::now();
+        @php
+        $today = \Carbon\Carbon::now('Asia/Jakarta');
         $startOfWeek = $today->copy()->startOfWeek(\Carbon\Carbon::SUNDAY);
-        
+
         $periodDates = [];
+        $fertileDates = [];
+
         foreach ($logs as $l) {
-            $s = \Carbon\Carbon::parse($l->start_date);
-            $e = $l->end_date ? \Carbon\Carbon::parse($l->end_date) : $s->copy()->addDays(4);
+            $s = \Carbon\Carbon::parse($l->start_date)->startOfDay();
+            $e = $l->end_date ? \Carbon\Carbon::parse($l->end_date)->startOfDay() : $s->copy()->addDays(4);
             for ($d = $s->copy(); $d->lte($e); $d->addDay()) {
                 $periodDates[] = $d->format('Y-m-d');
             }
-        }
 
-        $fertileDates = [];
-        if ($fertileStart && $fertileEnd) {
-            for ($d = $fertileStart->copy(); $d->lte($fertileEnd); $d->addDay()) {
+            // Masa subur tiap siklus (hari ke-11 s.d. ke-16 dari hari pertama haid)
+            $fS = $s->copy()->addDays(11);
+            $fE = $s->copy()->addDays(16);
+            for ($d = $fS->copy(); $d->lte($fE); $d->addDay()) {
                 $fertileDates[] = $d->format('Y-m-d');
             }
         }
 
+        // Proyeksi otomatis 12 siklus ke depan agar seluruh bulan di kalender tahunan terdeteksi
+        if ($logs->first()) {
+            $latestStart = \Carbon\Carbon::parse($logs->first()->start_date)->startOfDay();
+            for ($c = 1; $c <= 12; $c++) {
+                $projStart = $latestStart->copy()->addDays(28 * $c);
+                for ($d = 0; $d < 5; $d++) {
+                    $periodDates[] = $projStart->copy()->addDays($d)->format('Y-m-d');
+                }
+                for ($d = 11; $d <= 16; $d++) {
+                    $fertileDates[] = $projStart->copy()->addDays($d)->format('Y-m-d');
+                }
+            }
+        }
+
+        $periodDates = array_values(array_unique($periodDates));
+        $fertileDates = array_values(array_unique($fertileDates));
+
         $daysInMonth = $today->daysInMonth;
         $firstDayOfMonth = $today->copy()->startOfMonth()->dayOfWeek;
     @endphp
+
 
                 <!-- Latar Belakang Pemandangan Alam (Langit Hangat, Awan, Bukit Hijau & Bunga) -->
     <div style="position: fixed; inset: 0; z-index: 0; background: linear-gradient(180deg, #f9dec9 0%, #fdebd8 55%, #e8f5d6 100%); pointer-events: none; overflow: hidden;">
@@ -867,7 +887,7 @@
         function renderWeeklyMoodRecap() {
             const facesContainer = document.getElementById('weekly-mood-faces');
             if (!facesContainer) return;
-            const todayIndex = (new Date().getDay() + 6) % 7;
+            const todayIndex = {{ \Carbon\Carbon::now('Asia/Jakarta')->dayOfWeekIso - 1 }};
             facesContainer.innerHTML = '';
 
             weeklyMoods.forEach((m, idx) => {
