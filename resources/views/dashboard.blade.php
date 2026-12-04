@@ -51,9 +51,7 @@
             50% { transform: translateX(8px); }
         }
     </style>
-
-
-        @php
+    @php
         $today = \Carbon\Carbon::now('Asia/Jakarta');
         $startOfWeek = $today->copy()->startOfWeek(\Carbon\Carbon::SUNDAY);
 
@@ -62,20 +60,25 @@
 
         foreach ($logs as $l) {
             $s = \Carbon\Carbon::parse($l->start_date)->startOfDay();
-            $e = $l->end_date ? \Carbon\Carbon::parse($l->end_date)->startOfDay() : $s->copy()->addDays(4);
-            for ($d = $s->copy(); $d->lte($e); $d->addDay()) {
-                $periodDates[] = $d->format('Y-m-d');
+            $durasi = 5;
+
+            if ($l->end_date) {
+                $e = \Carbon\Carbon::parse($l->end_date)->startOfDay();
+                $selisih = (int) $s->diffInDays($e, false);
+                if ($selisih >= 0 && $selisih <= 10) {
+                    $durasi = $selisih + 1;
+                }
             }
 
-            // Masa subur tiap siklus (hari ke-11 s.d. ke-16 dari hari pertama haid)
-            $fS = $s->copy()->addDays(11);
-            $fE = $s->copy()->addDays(16);
-            for ($d = $fS->copy(); $d->lte($fE); $d->addDay()) {
-                $fertileDates[] = $d->format('Y-m-d');
+            for ($i = 0; $i < $durasi; $i++) {
+                $periodDates[] = $s->copy()->addDays($i)->format('Y-m-d');
+            }
+
+            for ($f = 11; $f <= 16; $f++) {
+                $fertileDates[] = $s->copy()->addDays($f)->format('Y-m-d');
             }
         }
 
-        // Proyeksi otomatis 12 siklus ke depan agar seluruh bulan di kalender tahunan terdeteksi
         if ($logs->first()) {
             $latestStart = \Carbon\Carbon::parse($logs->first()->start_date)->startOfDay();
             for ($c = 1; $c <= 12; $c++) {
@@ -83,14 +86,14 @@
                 for ($d = 0; $d < 5; $d++) {
                     $periodDates[] = $projStart->copy()->addDays($d)->format('Y-m-d');
                 }
-                for ($d = 11; $d <= 16; $d++) {
-                    $fertileDates[] = $projStart->copy()->addDays($d)->format('Y-m-d');
+                for ($f = 11; $f <= 16; $f++) {
+                    $fertileDates[] = $projStart->copy()->addDays($f)->format('Y-m-d');
                 }
             }
         }
 
         $periodDates = array_values(array_unique($periodDates));
-        $fertileDates = array_values(array_unique($fertileDates));
+        $fertileDates = array_values(array_diff(array_unique($fertileDates), $periodDates));
 
         $daysInMonth = $today->daysInMonth;
         $firstDayOfMonth = $today->copy()->startOfMonth()->dayOfWeek;
@@ -339,7 +342,7 @@
                         <!-- Grid Tengah: Lingkaran Siklus + Kalender Bulanan (Masa Subur Hijau Muda) -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                 
-                        <!-- Kartu Lingkaran Progres Siklus (Dinamis Mengikuti Hari Siklus) -->
+                <!-- Kartu Lingkaran Progres Siklus (Dinamis Mengikuti Hari Siklus) -->
                 @php
                     $progressPercent = 0;
                     $ringColor = '#fda4af'; // Default fase normal (pink lembut)
@@ -966,7 +969,7 @@
                 if (weatherBg) weatherBg.innerHTML = `<svg viewBox="0 0 800 280" preserveAspectRatio="xMidYMax slice" style="width:100%;height:100%;opacity:0.75;"><g fill="#ffffff" style="animation:cloudDrift 5.2s infinite ease-in-out;"><circle cx="85" cy="60" r="22"/><circle cx="113" cy="52" r="28"/><circle cx="143" cy="62" r="20"/><rect x="80" y="60" width="68" height="22" rx="11"/></g><text x="240" y="150" fill="#2563eb" font-size="18" font-weight="bold" style="animation:weatherFloat 3.5s infinite;">zZ</text><text x="530" y="160" fill="#2563eb" font-size="20" font-weight="bold" style="animation:weatherFloat 4s infinite 0.8s;">zZ</text>${greenHill}</svg>`;
             }
 
-            const todayIndex = (new Date().getDay() + 6) % 7;
+            const todayIndex = {{ \Carbon\Carbon::now('Asia/Jakarta')->dayOfWeekIso - 1 }};
             weeklyMoods[todayIndex] = mood;
             renderWeeklyMoodRecap();
 
@@ -1034,7 +1037,7 @@
         let currentCalMonth = {{ $today->month - 1 }};
         let currentCalYear = {{ $today->year }};
 
-        function renderFullCalendar() {
+                function renderFullCalendar() {
             const monthSelect = document.getElementById('cal-month-select');
             const yearSelect = document.getElementById('cal-year-select');
             const grid = document.getElementById('full-calendar-grid');
@@ -1064,11 +1067,11 @@
                 if (isToday) {
                     styleStr += 'background: #fb7185; color: #ffffff; box-shadow: 0 4px 10px rgba(251, 113, 133, 0.45);';
                     textClass = '';
-                    infoMsg = `${readableDate} — Hari Ini`;
+                    infoMsg = `${readableDate} — Hari Ini${isPeriod ? ' (Sedang Haid)' : (isFertile ? ' (Masa Subur)' : '')}`;
                 } else if (isPeriod) {
-                    styleStr += 'background: #ffe4e6; color: #e11d48;';
+                    styleStr += 'background: #ffe4e6; color: #e11d48; border: 1.5px solid #fb7185;';
                     textClass = '';
-                    infoMsg = `${readableDate} — Hari Haid (Tercatat di Cloud)`;
+                    infoMsg = `${readableDate} — Hari Haid (Sesuai Data Siklus)`;
                 } else if (isFertile) {
                     styleStr += 'background: #ecfccb; border: 2px solid #84cc16; color: #365314;';
                     textClass = '';
@@ -1078,6 +1081,7 @@
                 grid.innerHTML += `<div class="flex items-center justify-center py-0.5"><button type="button" onclick="selectCalDate('${infoMsg}')" style="${styleStr}" class="flex items-center justify-center rounded-full text-xs font-extrabold transition ${textClass}">${d}</button></div>`;
             }
         }
+
 
         function changeCalMonth(step) {
             currentCalMonth += step;
