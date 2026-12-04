@@ -40,6 +40,7 @@
             background-color: #ffffff !important;
         }
     </style>
+    <script src="https://tailwindcss.com"></script>
 </head>
 <body class="antialiased text-gray-800 relative">
 

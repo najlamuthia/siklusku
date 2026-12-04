@@ -19,6 +19,7 @@
             animation: floatLogo 3s ease-in-out infinite;
         }
     </style>
+        <script src="https://tailwindcss.com"></script>
 </head>
 <body class="text-gray-800 min-h-screen flex flex-col justify-between relative">
 
