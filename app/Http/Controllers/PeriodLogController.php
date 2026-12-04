@@ -12,9 +12,8 @@ use Illuminate\Support\Facades\Auth;
 
 class PeriodLogController extends Controller
 {
-        public function index()
+    public function index()
     {
-        // Pengecekan: Jika Admin, langsung alihkan ke Panel Admin
         if (Auth::user()->role === 'admin') {
             return redirect()->route('admin.dashboard');
         }
@@ -33,51 +32,13 @@ class PeriodLogController extends Controller
         $fertileStart = null;
         $fertileEnd = null;
 
-        // Kumpulkan semua tanggal haid & masa subur (format Y-m-d) untuk kalender 1 tahun penuh
-        $periodDates = [];
-        $fertileDates = [];
-
-        foreach ($logs as $log) {
-            $start = Carbon::parse($log->start_date)->startOfDay();
-            $end = $log->end_date
-                ? Carbon::parse($log->end_date)->startOfDay()
-                : $start->copy()->addDays(5);
-
-            for ($d = $start->copy(); $d->lte($end); $d->addDay()) {
-                $periodDates[] = $d->format('Y-m-d');
-            }
-
-            // Masa subur tiap siklus (hari ke-11 s.d. ke-16 dari hari pertama haid)
-            $fStart = $start->copy()->addDays(11);
-            $fEnd = $start->copy()->addDays(16);
-            for ($d = $fStart->copy(); $d->lte($fEnd); $d->addDay()) {
-                $fertileDates[] = $d->format('Y-m-d');
-            }
-        }
-
         if ($latestLog) {
-            $latestStart = Carbon::parse($latestLog->start_date)->startOfDay();
-            $nextPeriod = $latestStart->copy()->addDays(28);
-            $daysRemaining = $nowJakarta->copy()->startOfDay()->diffInDays($nextPeriod, false);
-            $fertileStart = $latestStart->copy()->addDays(11);
-            $fertileEnd = $latestStart->copy()->addDays(16);
-
-            // Proyeksi siklus & masa subur untuk 12 bulan ke depan di kalender tahunan
-            for ($cycle = 1; $cycle <= 12; $cycle++) {
-                $projStart = $latestStart->copy()->addDays(28 * $cycle);
-                for ($d = 0; $d < 5; $d++) {
-                    $periodDates[] = $projStart->copy()->addDays($d)->format('Y-m-d');
-                }
-                for ($d = 11; $d <= 16; $d++) {
-                    $fertileDates[] = $projStart->copy()->addDays($d)->format('Y-m-d');
-                }
-            }
+            $nextPeriod = Carbon::parse($latestLog->start_date)->addDays(28);
+            $daysRemaining = $nowJakarta->copy()->startOfDay()->diffInDays($nextPeriod->startOfDay(), false);
+            $fertileStart = Carbon::parse($latestLog->start_date)->addDays(11);
+            $fertileEnd = Carbon::parse($latestLog->start_date)->addDays(16);
         }
 
-        $periodDates = array_values(array_unique($periodDates));
-        $fertileDates = array_values(array_unique($fertileDates));
-
-        // Ambil riwayat mood 7 hari minggu ini (Senin - Minggu) dalam waktu Asia/Jakarta
         $startOfWeek = $nowJakarta->copy()->startOfWeek(Carbon::MONDAY)->startOfDay();
         $endOfWeek = $nowJakarta->copy()->endOfWeek(Carbon::SUNDAY)->endOfDay();
 
@@ -85,7 +46,6 @@ class PeriodLogController extends Controller
             ->whereBetween('log_date', [$startOfWeek->format('Y-m-d'), $endOfWeek->format('Y-m-d')])
             ->get();
 
-        // Normalisasi key tanggal menjadi Y-m-d persis (menghindari bug 00:00:00 dari cast date)
         $moodMap = [];
         foreach ($rawMoods as $item) {
             $dateKey = Carbon::parse($item->log_date)->format('Y-m-d');
@@ -106,12 +66,31 @@ class PeriodLogController extends Controller
             'daysRemaining',
             'fertileStart',
             'fertileEnd',
-            'periodDates',
-            'fertileDates',
             'weeklyMoodsFromDb',
             'todayMoodFromDb'
         ));
     }
+
+    public function store(Request $request)
+    {
+        $request->validate([
+            'start_date' => 'required|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date',
+            'symptoms' => 'nullable|string|max:255',
+            'notes' => 'nullable|string',
+        ]);
+
+        PeriodLog::create([
+            'user_id' => Auth::id(),
+            'start_date' => $request->start_date,
+            'end_date' => $request->end_date,
+            'symptoms' => $request->symptoms,
+            'notes' => $request->notes,
+        ]);
+
+        return redirect()->route('dashboard')->with('success', 'Catatan siklus berhasil disimpan ke cloud!');
+    }
+
     public function storeMood(Request $request)
     {
         $request->validate([
@@ -130,10 +109,61 @@ class PeriodLogController extends Controller
             ]
         );
 
-        return response()->json([
-            'status' => 'saved',
-            'mood' => $request->mood,
-            'date' => $todayJakarta,
+        return response()->json(['status' => 'saved', 'mood' => $request->mood]);
+    }
+
+    public function destroy(PeriodLog $periodLog)
+    {
+        if ($periodLog->user_id !== Auth::id()) {
+            abort(403);
+        }
+
+        $periodLog->delete();
+        return redirect()->route('dashboard')->with('success', 'Riwayat siklus berhasil dihapus.');
+    }
+
+    public function adminDashboard()
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(403, 'Akses khusus Admin!');
+        }
+
+        $totalUsers = User::where('role', 'user')->count();
+        $totalLogs = PeriodLog::count();
+        $users = User::where('role', 'user')->latest()->get();
+        $tips = HealthTip::latest()->get();
+
+        return view('admin.dashboard', compact('totalUsers', 'totalLogs', 'users', 'tips'));
+    }
+
+    public function storeTip(Request $request)
+    {
+        if (Auth::user()->role !== 'admin') abort(403);
+
+        $request->validate([
+            'title' => 'required|string|max:255',
+            'content' => 'required|string',
         ]);
+
+        HealthTip::create($request->only('title', 'content'));
+        return redirect()->route('admin.dashboard')->with('success', 'Tips kesehatan berhasil dipublikasikan ke pengguna!');
+    }
+
+    public function destroyUser(User $user)
+    {
+        if (Auth::user()->role !== 'admin') abort(403);
+        $user->delete();
+        return redirect()->route('admin.dashboard')->with('success', 'Akun pengguna berhasil dihapus.');
+    }
+
+    public function destroyTip($id)
+    {
+        if (Auth::user()->role !== 'admin') {
+            abort(403);
+        }
+
+        HealthTip::findOrFail($id)->delete();
+
+        return back()->with('success', 'Tips kesehatan berhasil dihapus!');
     }
 }
