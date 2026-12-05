@@ -88,26 +88,27 @@
     <div style="position: relative; z-index: 10;" class="min-h-screen py-6 px-4">
         <div class="max-w-4xl mx-auto space-y-6">
 
-            <!-- Bar Navigasi Atas (Tanpa Kotak Pembungkus) -->
-            <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 mb-6 flex items-center justify-between">    
-            <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 text-2xl font-extrabold text-gray-800 tracking-tight hover:opacity-90 transition">
-                <img src="{{ asset('logosiklus.png') }}" alt="Logo SiklusKu" style="width: 34px; height: 34px; object-fit: contain;">
-                <span>Siklus<span style="color: #fb7185;">Ku</span></span>
-            </a>
+                       <!-- Bar Navigasi Atas -->
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;" class="px-1">
+                <a href="{{ url('/') }}" style="display: inline-flex; align-items: center; gap: 6px; text-decoration: none; white-space: nowrap;" class="text-xl sm:text-2xl font-extrabold text-gray-800 tracking-tight shrink-0">
+                    <img src="{{ asset('logosiklus.png') }}" alt="Logo SiklusKu" style="width: 28px; height: 28px; object-fit: contain;">
+                    <span>Siklus<span style="color: #fb7185;">Ku</span></span>
+                </a>
 
-
-                <div class="flex items-center gap-3">
-                    <a href="{{ route('dashboard') }}" style="color: #e11d48; background: rgba(255, 255, 255, 0.8);" class="text-xs font-bold px-4 py-2 rounded-full hover:bg-white transition">
-                        Kembali ke Dashboard
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <a href="{{ Auth::user()->role === 'admin' ? route('admin.dashboard') : route('dashboard') }}" style="background: rgba(255, 255, 255, 0.9); color: #e11d48; text-decoration: none; white-space: nowrap;" class="text-xs font-extrabold px-3 py-2 sm:px-4 rounded-full hover:bg-white transition">
+                        <span class="sm:hidden">← Dashboard</span>
+                        <span class="hidden sm:inline">← Kembali ke Dashboard</span>
                     </a>
-                    <form method="POST" action="{{ route('logout') }}" class="inline">
+                    <form method="POST" action="{{ route('logout') }}" style="margin: 0;">
                         @csrf
-                        <button type="submit" style="background: #fb7185; color: #ffffff; box-shadow: 0 4px 10px rgba(251, 113, 133, 0.35);" class="text-xs font-bold px-4 py-2 rounded-full hover:opacity-90 transition">
-                            Log Out
+                        <button type="submit" style="background: #fb7185; color: #ffffff; white-space: nowrap;" class="text-xs font-extrabold px-3 py-2 sm:px-4 rounded-full hover:opacity-90 transition">
+                            Keluar
                         </button>
                     </form>
                 </div>
             </div>
+
 
             <!-- Judul Halaman -->
             <div class="px-2">
